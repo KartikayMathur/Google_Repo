@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Space Runner - Combined</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        /* --- Global & Container --- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            background: #000;
+            font-family: 'Press Start 2P', cursive;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            image-rendering: pixelated;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            aspect-ratio: 4 / 3;
+            border: 4px solid #0ff;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.7), inset 0 0 15px rgba(0, 255, 255, 0.5);
+            background: #000;
+        }
+
+        #gameContainer::after {
+            content: "";
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: linear-gradient(rgba(0,0,0,0) 50%, rgba(0,0,0,0.2) 50%), linear-gradient(90deg, rgba(255,0,0,0.03), rgba(0,255,0,0.02), rgba(0,0,255,0.03));
+            background-size: 100% 4px, 6px 100%;
+            pointer-events: none;
+            z-index: 100;
+            opacity: 0.5;
+        }
+
+        #gameCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            position: relative;
+            z-index: 5;
+        }
+
+        /* --- UI & HUD --- */
+        #ui {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            padding: 10px;
+            color: #fff;
+            text-shadow: 2px 2px #000;
+            pointer-events: none;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .hud-top, .hud-bottom { display: flex; justify-content: space-between; align-items: flex-start; }
+        .hud-panel { background: rgba(0, 0, 0, 0.6); padding: 10px; border: 2px solid #0ff; }
+        .score-display { font-size: 14px; color: #ff0; margin-bottom: 5px; }
+        .stat { font-size: 12px; margin-top: 5px; }
+
+        .health-bar, .adrenaline-bar {
+            width: 150px; height: 16px;
+            background: #444; border: 2px solid #fff;
+            margin-top: 5px;
+        }
+
+        .health-fill { height: 100%; background: #f00; transition: width 0.3s ease-out; }
+        .adrenaline-fill { height: 100%; background: #f0f; transition: width 0.1s linear; }
+
+        .power-ups-active { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+        .power-up-icon { font-size: 12px; text-shadow: 1px 1px #000; }
+
+        .danger-zone-warning {
+            position: absolute;
+            left: 50%; transform: translateX(-50%);
+            top: 40px; color: #f00; font-size: 18px;
+            text-shadow: 2px 2px #000;
+            animation: blink 1s step-end infinite;
+            z-index: 15;
+        }
+
+        @keyframes blink { 50% { opacity: 0; } }
+
+        /* --- Menus --- */
+        .menu-screen {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 15, 0.95);
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            color: #fff; z-index: 20;
+            padding: 20px; border: 4px solid #0ff;
+            text-align: center;
+        }
+
+        h1 { font-size: 32px; margin-bottom: 10px; text-shadow: 3px 3px #f0f; color: #0ff; }
+        h2 { font-size: 24px; margin-bottom: 15px; color: #ff0; }
+        h3 { font-size: 14px; margin-bottom: 20px; color: #fff; }
+
+        .menu-button {
+            background: #333; border: 2px solid #fff;
+            color: #fff; padding: 15px 30px;
+            font-size: 16px; margin: 8px;
+            cursor: pointer; text-shadow: 2px 2px #000;
+            transition: all 0.1s;
+        }
+        .menu-button:hover {
+            background: #ff0; color: #000;
+            text-shadow: 2px 2px #fff;
+            transform: translate(-2px, -2px); box-shadow: 2px 2px #000;
+        }
+        .menu-button.selected { background: #f0f; color: #fff; border-color: #ff0; }
+
+        .stats-display { background: #222; padding: 20px; margin: 20px 0; border: 2px solid #fff; text-align: left; width: 80%; max-width: 400px; }
+        .stat-line { font-size: 14px; margin: 8px 0; color: #0ff; }
+
+        .shop-grid, .hangar-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        .upgrade-card { background: #333; border: 2px solid #fff; padding: 15px; text-align: center; }
+        .upgrade-name { font-size: 14px; margin-bottom: 5px; }
+        .upgrade-level { font-size: 12px; color: #0ff; margin-bottom: 10px; }
+        .upgrade-cost { background: #0ff; color: #000; padding: 5px 10px; cursor: pointer; margin-top: 10px; display: inline-block; font-size: 14px; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- In-Game UI -->
+        <div id="ui" class="hidden">
+            <div class="hud-top">
+                <div class="hud-panel">
+                    <div class="score-display">SCORE: <span id="score">0</span></div>
+                    <div class="stat">DIST: <span id="distance">0</span>M</div>
+                    <div class="stat">COINS: <span id="coins">0</span></div>
+                    <div class="stat">ENEMIES: <span id="enemiesDestroyed">0</span></div>
+                    <div class="power-ups-active" id="powerUpsActive"></div>
+                </div>
+                <div class="hud-panel">
+                    <div class="stat">HEALTH</div>
+                    <div class="health-bar"><div class="health-fill" id="healthBar"></div></div>
+                </div>
+            </div>
+            <div class="hud-bottom">
+                 <div class="hud-panel">
+                    <div class="stat">ADRENALINE</div>
+                    <div class="adrenaline-bar"><div class="adrenaline-fill" id="adrenalineBar"></div></div>
+                </div>
+            </div>
+            <div id="dangerZoneWarning" class="danger-zone-warning hidden">!! DANGER ZONE !!</div>
+        </div>
+
+        <!-- Main Menu -->
+        <div id="mainMenu" class="menu-screen">
+            <h1>SPACE RUNNER</h1>
+            <h3>ADRENALINE RUSH</h3>
+            <button class="menu-button" onclick="game.startGame()">START GAME</button>
+            <button class="menu-button" onclick="game.openShop()">SHOP</button>
+            <button class="menu-button" onclick="game.openHangar()">HANGAR</button>
+            <button class="menu-button" onclick="game.toggleFullScreen()" id="fullscreenBtn">FULL SCREEN</button>
+        </div>
+
+        <!-- Game Over Menu -->
+        <div id="gameOverScreen" class="menu-screen hidden">
+            <h1>GAME OVER</h1>
+            <div class="stats-display">
+                <div class="stat-line">FINAL SCORE: <span id="finalScore">0</span></div>
+                <div class="stat-line">DISTANCE: <span id="finalDistance">0</span>M</div>
+                <div class="stat-line">COINS GAINED: <span id="finalCoins">0</span></div>
+                <div class="stat-line">ENEMIES KILLED: <span id="finalEnemies">0</span></div>
+            </div>
+            <button class="menu-button" onclick="game.restartGame()">PLAY AGAIN</button>
+            <button class="menu-button" onclick="game.returnToMenu()">MAIN MENU</button>
+        </div>
+
+        <!-- Shop Menu -->
+        <div id="shopMenu" class="menu-screen hidden">
+            <h2>UPGRADE SHOP</h2>
+            <div class="stat-line">CREDITS: <span id="totalCredits">0</span></div>
+            <div class="shop-grid"></div>
+            <button class="menu-button" onclick="game.closeShop()">BACK</button>
+        </div>
+
+        <!-- Hangar Menu -->
+        <div id="hangarMenu" class="menu-screen hidden">
+            <h2>HANGAR</h2>
+            <h3>SELECT STARTING BONUS</h3>
+            <div class="hangar-grid"></div>
+            <button class="menu-button" onclick="game.closeHangar()">BACK</button>
+        </div>
+
+        <!-- Daily Reward Menu -->
+        <div id="dailyRewardModal" class="menu-screen hidden">
+            <h2>DAILY REWARD!</h2>
+            <p>Welcome back, pilot!</p>
+            <div class="stat-line" style="font-size: 20px; margin: 20px 0;">+250 CREDITS</div>
+            <button class="menu-button" onclick="game.claimDailyReward()">AWESOME!</button>
+        </div>
+    </div>
+
+    <script>
+        // V4 Javascript will be the starting point here.
+        // I will modify this in the following steps.
+        class SpaceRunner {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.width = 800; this.height = 600;
+                this.canvas.width = this.width; this.canvas.height = this.height;
+
+                this.gameState = 'menu';
+                this.baseSpeed = 2.5; this.gameSpeed = 1; this.maxSpeed = 10;
+                this.speedIncrement = 0.0001;
+
+                this.player = {
+                    x: 100, y: this.height / 2, width: 40, height: 24,
+                    velocityY: 0, gravity: 0.25, jumpPower: -7, damping: 0.98,
+                    isInvulnerable: false, invulnerabilityTime: 0,
+                    adrenaline: 0, inAdrenalineRush: false, adrenalineRushTime: 0
+                };
+
+                this.score = 0; this.distance = 0; this.coins = 0; this.enemiesDestroyed = 0;
+                this.totalCredits = parseInt(localStorage.getItem('SR_totalCredits') || '0');
+
+                this.upgrades = JSON.parse(localStorage.getItem('SR_upgrades')) || { health: 1, damage: 1, magnet: 1, shieldDuration: 1, thruster: 1, fireRate: 1 };
+                this.startingBonuses = { shield: true, missile: true, emp: true };
+                this.selectedBonus = localStorage.getItem('SR_selectedBonus') || 'shield';
+
+                this.bullets = []; this.obstacles = []; this.powerUps = []; this.enemies = [];
+                this.particles = []; this.coinObjects = []; this.stars = [];
+
+                this.activePowerUps = { shield: 0, missile: 0, emp: 0, ghost: 0, magnet: 0 };
+
+                this.lastEntityX = this.width; this.difficultyLevel = 1;
+                this.segmentPatterns = ['safe', 'asteroid_field', 'enemy_wave', 'coin_line'];
+                this.currentPattern = 'safe'; this.patternProgress = 0; this.patternLength = 20;
+
+                this.applyUpgrades();
+                this.initStars();
+                this.setupControls();
+                this.updateShopUI();
+                this.updateHangarUI();
+                this.checkDailyReward();
+
+                this.lastTime = 0;
+                requestAnimationFrame(this.animate.bind(this));
+            }
+
+            // --- Game State & Core Loop ---
+
+            startGame() {
+                this.resetGame();
+                this.gameState = 'playing';
+                document.getElementById('mainMenu').classList.add('hidden');
+                document.getElementById('ui').classList.remove('hidden');
+            }
+
+            gameOver() {
+                this.gameState = 'gameOver';
+                document.getElementById('finalScore').innerText = this.score;
+                document.getElementById('finalDistance').innerText = Math.floor(this.distance);
+                document.getElementById('finalCoins').innerText = this.coins;
+                document.getElementById('finalEnemies').innerText = this.enemiesDestroyed;
+
+                this.totalCredits += this.coins;
+                localStorage.setItem('SR_totalCredits', this.totalCredits);
+                this.updateShopUI();
+
+                document.getElementById('gameOverScreen').classList.remove('hidden');
+            }
+
+            resetGame() {
+                this.player.y = this.height / 2; this.player.velocityY = 0;
+                this.player.health = this.player.maxHealth;
+                this.player.isInvulnerable = false;
+                this.player.adrenaline = 0;
+                this.player.inAdrenalineRush = false;
+
+                this.obstacles = []; this.enemies = []; this.bullets = [];
+                this.powerUps = []; this.coinObjects = []; this.particles = [];
+
+                this.score = 0; this.distance = 0; this.coins = 0; this.enemiesDestroyed = 0;
+                this.gameSpeed = 1; this.lastEntityX = this.width;
+
+                Object.keys(this.activePowerUps).forEach(key => this.activePowerUps[key] = 0);
+
+                if (this.startingBonuses[this.selectedBonus]) {
+                    this.activatePowerUp(this.selectedBonus, true);
+                }
+
+                this.updateUI();
+            }
+
+            animate(timestamp) {
+                const deltaTime = (timestamp - this.lastTime) / 1000 || 0;
+                this.lastTime = timestamp;
+
+                if (this.gameState === 'playing') {
+                    this.update(deltaTime);
+                }
+                this.draw();
+
+                requestAnimationFrame(this.animate.bind(this));
+            }
+
+            update(deltaTime) {
+                if (this.gameSpeed < this.maxSpeed) this.gameSpeed += this.speedIncrement;
+                const scrollSpeed = this.baseSpeed + this.gameSpeed;
+                const scoreMultiplier = this.player.inAdrenalineRush ? 2 : 1;
+                this.distance += scrollSpeed * deltaTime * 5;
+                this.score += Math.floor(scrollSpeed * deltaTime * scoreMultiplier);
+
+                this.generateLevel(scrollSpeed);
+                this.updatePlayer(deltaTime);
+                this.updateObjects(scrollSpeed);
+                this.updatePowerUps(deltaTime);
+                this.updateUI();
+            }
+
+            // --- Player, Controls & Physics ---
+
+            setupControls() {
+                document.addEventListener('keydown', (e) => {
+                    if (this.gameState !== 'playing' || e.repeat) return;
+                    if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); this.thrustAndFire(); }
+                });
+
+                this.canvas.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    if (this.gameState !== 'playing') return;
+                    this.thrustAndFire();
+                }, { passive: false });
+            }
+
+            thrustAndFire() {
+                this.player.velocityY = this.player.jumpPower;
+
+                const fireInterval = this.player.inAdrenalineRush ? 50 : this.player.fireRate;
+                const now = Date.now();
+                if (!this.lastFireTime || now - this.lastFireTime > fireInterval) {
+                    this.lastFireTime = now;
+                    this.fire();
+                }
+            }
+
+            fire() {
+                this.bullets.push({
+                    x: this.player.x + this.player.width, y: this.player.y + this.player.height / 2 - 2,
+                    width: 15, height: 4, speed: 12, damage: this.player.bulletDamage, type: 'normal'
+                });
+
+                if (this.activePowerUps.missile > 0) {
+                     this.activePowerUps.missile--;
+                     this.bullets.push({
+                        x: this.player.x + this.player.width, y: this.player.y,
+                        width: 20, height: 8, speed: 8, damage: 10, type: 'homing', target: null
+                     });
+                 }
+            }
+
+            updatePlayer(deltaTime) {
+                this.player.velocityY += this.player.gravity;
+                this.player.velocityY *= this.player.damping;
+                this.player.y += this.player.velocityY;
+
+                const dangerZoneSize = 15;
+                let inDangerZone = this.player.y < dangerZoneSize || this.player.y + this.player.height > this.height - dangerZoneSize;
+                if (inDangerZone) this.handlePlayerHit(0.5);
+                document.getElementById('dangerZoneWarning').classList.toggle('hidden', !inDangerZone);
+
+                if (this.player.isInvulnerable) {
+                    this.player.invulnerabilityTime -= deltaTime;
+                    if (this.player.invulnerabilityTime <= 0) this.player.isInvulnerable = false;
+                }
+
+                if (this.player.inAdrenalineRush) {
+                    this.player.adrenalineRushTime -= deltaTime;
+                    if (this.player.adrenalineRushTime <= 0) {
+                        this.player.inAdrenalineRush = false;
+                        this.player.adrenaline = 0;
+                    }
+                } else {
+                    if (this.player.adrenaline > 0) this.player.adrenaline -= 5 * deltaTime;
+                    if (this.player.adrenaline >= 100) {
+                        this.player.adrenaline = 100;
+                        this.player.inAdrenalineRush = true;
+                        this.player.adrenalineRushTime = 7;
+                        this.createExplosion(this.player.x, this.player.y, '#f0f', 30);
+                    }
+                }
+            }
+
+            handlePlayerHit(damage) {
+                if (this.player.isInvulnerable || this.activePowerUps.shield > 0 || this.activePowerUps.ghost > 0) return;
+
+                this.player.health -= damage;
+                this.player.adrenaline = Math.max(0, this.player.adrenaline - 40);
+                this.player.isInvulnerable = true;
+                this.player.invulnerabilityTime = 1.5;
+
+                if (this.player.health <= 0) {
+                    this.player.health = 0;
+                    this.createExplosion(this.player.x, this.player.y, '#fff', 40);
+                    this.gameOver();
+                }
+            }
+
+            addAdrenaline(amount) {
+                if (!this.player.inAdrenalineRush) {
+                    this.player.adrenaline = Math.min(100, this.player.adrenaline + amount);
+                }
+            }
+
+            // --- Level Generation & Spawning ---
+
+            generateLevel(scrollSpeed) {
+                this.lastEntityX -= scrollSpeed;
+                if (this.lastEntityX > this.width) return;
+
+                this.patternProgress++;
+                if (this.patternProgress > this.patternLength) {
+                    this.patternProgress = 0;
+                    this.currentPattern = this.segmentPatterns[Math.floor(Math.random() * this.segmentPatterns.length)];
+                    this.difficultyLevel = Math.min(5, 1 + Math.floor(this.distance / 1500));
+                    this.lastEntityX = this.width + 200;
+                    return;
+                }
+
+                const spawnInterval = Math.max(100, 450 - this.difficultyLevel * 60);
+                this.lastEntityX = this.width + spawnInterval;
+
+                if (this.currentPattern === 'asteroid_field') this.spawnAsteroid();
+                else if (this.currentPattern === 'enemy_wave') this.spawnEnemy();
+                else if (this.currentPattern === 'coin_line') this.spawnCoinLine();
+
+                if (Math.random() > 0.95) this.spawnPowerUp();
+            }
+
+            spawnAsteroid() {
+                const size = 30 + Math.random() * 40;
+                this.obstacles.push({
+                    x: this.width + size, y: Math.random() * (this.height - size),
+                    width: size, height: size, type: 'asteroid',
+                    rotation: 0, rotationSpeed: Math.random() * 0.05 - 0.025,
+                    nearMissTriggered: false
+                });
+            }
+
+            spawnEnemy() {
+                const types = ['kamikaze', 'shooter', 'carrier'];
+                const type = types[Math.floor(Math.random() * Math.min(types.length, this.difficultyLevel))];
+                this.enemies.push({
+                    x: this.width + 50, y: Math.random() * (this.height - 100) + 50,
+                    width: type === 'carrier' ? 60 : 40, height: type === 'carrier' ? 40 : 30,
+                    type, health: type === 'carrier' ? 5 : (type === 'shooter' ? 2 : 1), maxHealth: type === 'carrier' ? 5 : (type === 'shooter' ? 2 : 1),
+                    lastFireTime: 0, nearMissTriggered: false
+                });
+            }
+
+            spawnCoinLine() {
+                const y = Math.random() * (this.height - 200) + 100;
+                for (let i = 0; i < 6; i++) {
+                    this.coinObjects.push({ x: this.width + 50 + i * 40, y: y + Math.sin(i * 0.8) * 40, width: 20, height: 20, value: 1 });
+                }
+            }
+
+            spawnPowerUp() {
+                const types = ['shield', 'missile', 'emp', 'ghost', 'magnet'];
+                this.powerUps.push({
+                    x: this.width + 50, y: Math.random() * (this.height - 100) + 50,
+                    width: 30, height: 30, type: types[Math.floor(Math.random() * types.length)]
+                });
+            }
+
+            // --- Object Updates & Collisions ---
+
+            updateObjects(scrollSpeed) {
+                const nearMissZone = { x: this.player.x - 20, y: this.player.y - 20, width: this.player.width + 40, height: this.player.height + 40 };
+
+                // Obstacles
+                this.obstacles = this.obstacles.filter(o => {
+                    o.x -= scrollSpeed;
+                    if (this.checkCollision(this.player, o)) { this.handlePlayerHit(20); return false; }
+                    if (this.checkCollision(nearMissZone, o) && !o.nearMissTriggered) { this.addAdrenaline(20); o.nearMissTriggered = true; }
+                    return o.x + o.width > 0;
+                });
+
+                // Enemies
+                this.enemies = this.enemies.filter(e => {
+                    e.x -= scrollSpeed * 0.8;
+                    if (this.checkCollision(this.player, e)) { this.handlePlayerHit(30); this.createExplosion(e.x, e.y); return false; }
+                    if (this.checkCollision(nearMissZone, e) && !e.nearMissTriggered) { this.addAdrenaline(25); e.nearMissTriggered = true; }
+                    return e.x + e.width > 0;
+                });
+
+                // Bullets
+                this.bullets = this.bullets.filter(b => {
+                    // Homing missile logic from V1
+                    if (b.type === 'homing') {
+                        if (!b.target || b.target.health <= 0) { // Find a new target if current one is gone
+                            let closest = null;
+                            let closestDist = Infinity;
+                            this.enemies.forEach(e => {
+                                const dist = Math.hypot(e.x - b.x, e.y - b.y);
+                                if (dist < closestDist) {
+                                    closestDist = dist;
+                                    closest = e;
+                                }
+                            });
+                            b.target = closest;
+                        }
+                        if (b.target) {
+                            const angle = Math.atan2(b.target.y - b.y, b.target.x - b.x);
+                            b.x += Math.cos(angle) * b.speed;
+                            b.y += Math.sin(angle) * b.speed;
+                        } else {
+                            b.x += b.speed; // Fly straight if no target
+                        }
+                    } else {
+                        b.x += b.speed; // Normal bullet
+                    }
+
+                    // Check for enemy collision
+                    for (let i = this.enemies.length - 1; i >= 0; i--) {
+                        if (this.checkCollision(b, this.enemies[i])) {
+                            this.enemies.splice(i, 1);
+                            this.enemiesDestroyed++;
+                            this.addAdrenaline(15);
+                            this.createExplosion(b.x, b.y);
+                            return false; // Bullet is destroyed
+                        }
+                    }
+
+                    // Check for asteroid collision
+                    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+                        if(this.obstacles[i].type === 'asteroid' && this.checkCollision(b, this.obstacles[i])) {
+                            this.createExplosion(this.obstacles[i].x, this.obstacles[i].y);
+                            this.obstacles.splice(i, 1);
+                            this.score += 50;
+                            return false; // destroy bullet
+                        }
+                    }
+                    return b.x < this.width + 20;
+                });
+
+                // Coins
+                const magnetRange = this.player.magnetRange;
+                this.coinObjects = this.coinObjects.filter(c => {
+                    if (this.activePowerUps.magnet > 0 && Math.hypot(this.player.x - c.x, this.player.y - c.y) < magnetRange) {
+                        c.x += (this.player.x - c.x) * 0.15;
+                        c.y += (this.player.y - c.y) * 0.15;
+                    } else {
+                        c.x -= scrollSpeed;
+                    }
+                    if (this.checkCollision(this.player, c)) { this.coins++; this.addAdrenaline(1); return false; }
+                    return c.x + c.width > 0;
+                });
+
+                // Power-ups
+                this.powerUps = this.powerUps.filter(p => {
+                    p.x -= scrollSpeed;
+                    if (this.checkCollision(this.player, p)) { this.activatePowerUp(p.type); return false; }
+                    return p.x + p.width > 0;
+                });
+
+                // Particles
+                this.particles = this.particles.filter(p => { p.x += p.vx; p.y += p.vy; p.life -= 0.03; return p.life > 0; });
+            }
+
+            checkCollision(r1, r2) {
+                return r1.x < r2.x + r2.width && r1.x + r1.width > r2.x && r1.y < r2.y + r2.height && r1.y + r1.height > r2.y;
+            }
+
+            // --- Power-Ups ---
+
+            activatePowerUp(type, fromHangar = false) {
+                if (type === 'shield') this.activePowerUps.shield = (fromHangar ? 15 : 10) + ((this.upgrades.shieldDuration - 1) * 2);
+                if (type === 'missile') this.activePowerUps.missile += fromHangar ? 3 : 5;
+                if (type === 'ghost') this.activePowerUps.ghost = 5;
+                if (type === 'magnet') this.activePowerUps.magnet = 10;
+                if (type === 'emp') {
+                    if (fromHangar) { this.activePowerUps.emp = 1; }
+                    else {
+                        this.enemies = [];
+                        this.obstacles = this.obstacles.filter(o => o.type !== 'enemyBullet');
+                        this.createExplosion(this.width/2, this.height/2, '#0ff', 100, 20);
+                    }
+                }
+            }
+
+            updatePowerUps(deltaTime) {
+                for (const key in this.activePowerUps) {
+                    if (key !== 'missile' && key !== 'emp') {
+                       if (this.activePowerUps[key] > 0) this.activePowerUps[key] -= deltaTime;
+                    }
+                 }
+            }
+
+            // --- Drawing & Visuals ---
+
+            draw() {
+                this.ctx.clearRect(0, 0, this.width, this.height);
+                this.drawStars(this.baseSpeed + this.gameSpeed);
+
+                this.particles.forEach(p => this.drawParticle(p));
+                this.coinObjects.forEach(c => this.drawCoin(c));
+                this.powerUps.forEach(p => this.drawPowerUp(p));
+                this.obstacles.forEach(o => this.drawObstacle(o));
+                this.enemies.forEach(e => this.drawEnemy(e));
+                this.bullets.forEach(b => this.drawBullet(b));
+
+                this.drawPlayer();
+
+                if (this.player.inAdrenalineRush) {
+                    const gradient = this.ctx.createRadialGradient(this.width/2, this.height/2, 200, this.width/2, this.height/2, 500);
+                    gradient.addColorStop(0, 'rgba(0,0,0,0)');
+                    gradient.addColorStop(1, 'rgba(128, 0, 128, 0.4)');
+                    this.ctx.fillStyle = gradient;
+                    this.ctx.fillRect(0,0,this.width, this.height);
+                }
+            }
+
+            drawPlayer() {
+                this.ctx.save();
+                if (this.activePowerUps.ghost > 0) this.ctx.globalAlpha = 0.5;
+                if (this.player.isInvulnerable && Math.floor(this.player.invulnerabilityTime * 10) % 2 === 0) this.ctx.filter = 'brightness(2)';
+
+                this.ctx.fillStyle = this.player.inAdrenalineRush ? '#f0f' : '#0ff';
+                this.ctx.beginPath();
+                this.ctx.moveTo(this.player.x + this.player.width, this.player.y + this.player.height / 2);
+                this.ctx.lineTo(this.player.x, this.player.y);
+                this.ctx.lineTo(this.player.x + 10, this.player.y + this.player.height / 2);
+                this.ctx.lineTo(this.player.x, this.player.y + this.player.height);
+                this.ctx.closePath();
+                this.ctx.fill();
+
+                if (this.activePowerUps.shield > 0) {
+                    this.ctx.strokeStyle = `rgba(0, 255, 255, ${0.5 + Math.sin(Date.now()/100) * 0.5})`;
+                    this.ctx.lineWidth = 4;
+                    this.ctx.beginPath();
+                    this.ctx.rect(this.player.x - 5, this.player.y - 5, this.player.width + 10, this.player.height + 10);
+                    this.ctx.stroke();
+                }
+                this.ctx.restore();
+            }
+
+            initStars() { for (let i = 0; i < 200; i++) this.stars.push({ x: Math.random() * this.width, y: Math.random() * this.height, size: Math.random() * 2 + 0.5, speed: Math.random() * 0.5 + 0.2 }); }
+            drawStars(speed) { this.ctx.fillStyle = '#fff'; this.stars.forEach(s => { s.x -= s.speed * speed * 0.1; if (s.x < 0) s.x = this.width; this.ctx.fillRect(s.x, s.y, s.size, s.size); }); this.ctx.globalAlpha = 1; }
+            drawParticle(p) { this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life; this.ctx.fillRect(p.x, p.y, p.size, p.size); this.ctx.globalAlpha = 1; }
+            drawCoin(c) { this.ctx.fillStyle = '#ff0'; this.ctx.fillRect(c.x, c.y, c.width, c.height); }
+            drawPowerUp(p) { const colors = { shield: '#00f', missile: '#f00', emp: '#0ff', ghost: '#fff', magnet: '#f0f' }; this.ctx.fillStyle = colors[p.type]; this.ctx.fillRect(p.x, p.y, p.width, p.height); }
+            drawObstacle(o) { this.ctx.fillStyle = '#8B4513'; this.ctx.fillRect(o.x, o.y, o.width, o.height); }
+            drawEnemy(e) { this.ctx.fillStyle = '#ff4500'; this.ctx.fillRect(e.x, e.y, e.width, e.height); }
+            drawBullet(b) { this.ctx.fillStyle = b.type === 'homing' ? '#f0f' : '#0f0'; this.ctx.fillRect(b.x, b.y, b.width, b.height); }
+            createExplosion(x, y, color = '#ffA500', count = 20, size=5) { for (let i = 0; i < count; i++) this.particles.push({ x, y, vx: (Math.random() - 0.5) * 15, vy: (Math.random() - 0.5) * 15, size: Math.random() * size + 2, life: 1, color }); }
+
+            // --- UI, Menus, & Progression ---
+
+            updateUI() {
+                document.getElementById('score').innerText = this.score;
+                document.getElementById('distance').innerText = Math.floor(this.distance);
+                document.getElementById('coins').innerText = this.coins;
+                document.getElementById('enemiesDestroyed').innerText = this.enemiesDestroyed;
+                document.getElementById('healthBar').style.width = `${(this.player.health / this.player.maxHealth) * 100}%`;
+                document.getElementById('adrenalineBar').style.width = `${this.player.inAdrenalineRush ? (this.player.adrenalineRushTime / 7) * 100 : this.player.adrenaline}%`;
+                document.getElementById('adrenalineBar').style.background = this.player.inAdrenalineRush ? '#ff0' : '#f0f';
+
+                const powerUpContainer = document.getElementById('powerUpsActive');
+                powerUpContainer.innerHTML = '';
+                const icons = { shield: '🛡️', missile: '🚀', emp: '💥', ghost: '👻', magnet: '🧲' };
+                for (const key in this.activePowerUps) {
+                    if (this.activePowerUps[key] > 0) {
+                        const val = (key === 'missile' || key === 'emp') ? `x${this.activePowerUps[key]}` : Math.ceil(this.activePowerUps[key]);
+                        powerUpContainer.innerHTML += `<span class="power-up-icon">${icons[key]} ${val}</span>`;
+                    }
+                }
+            }
+
+            openShop() { this.gameState = 'shop'; document.getElementById('mainMenu').classList.add('hidden'); document.getElementById('shopMenu').classList.remove('hidden'); }
+            closeShop() { this.gameState = 'menu'; document.getElementById('shopMenu').classList.add('hidden'); document.getElementById('mainMenu').classList.remove('hidden'); }
+            openHangar() { this.gameState = 'hangar'; document.getElementById('mainMenu').classList.add('hidden'); document.getElementById('hangarMenu').classList.remove('hidden'); }
+            closeHangar() { this.gameState = 'menu'; document.getElementById('hangarMenu').classList.add('hidden'); document.getElementById('mainMenu').classList.remove('hidden'); }
+            returnToMenu() { document.getElementById('gameOverScreen').classList.add('hidden'); document.getElementById('mainMenu').classList.remove('hidden'); }
+            restartGame() { this.startGame(); }
+
+            toggleFullScreen() {
+                const btn = document.getElementById('fullscreenBtn');
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen(); btn.innerText = "EXIT FULL SCREEN";
+                } else { document.exitFullscreen(); btn.innerText = "FULL SCREEN"; }
+            }
+
+            updateShopUI() {
+                document.getElementById('totalCredits').innerText = this.totalCredits;
+                const container = document.querySelector('#shopMenu .shop-grid');
+                container.innerHTML = '';
+                const upgradeInfo = {
+                    health: { name: "MAX HEALTH" },
+                    damage: { name: "BULLET DMG" },
+                    magnet: { name: "MAGNET RANGE" },
+                    shieldDuration: { name: "SHIELD TIME" },
+                    thruster: { name: "THRUSTER PWR" },
+                    fireRate: { name: "FIRE RATE" }
+                };
+                for (const key in upgradeInfo) {
+                    const level = this.upgrades[key];
+                    const cost = 100 * Math.pow(2, level - 1);
+                    container.innerHTML += `
+                        <div class="upgrade-card">
+                            <div>${upgradeInfo[key].name}</div>
+                            <div>LVL: ${level}</div>
+                            <div class="upgrade-cost" onclick="game.buyUpgrade('${key}', ${cost})">BUY: ${cost}©</div>
+                        </div>`;
+                }
+            }
+
+            buyUpgrade(key, cost) {
+                if (this.totalCredits >= cost) {
+                    this.totalCredits -= cost;
+                    this.upgrades[key]++;
+                    localStorage.setItem('SR_totalCredits', this.totalCredits);
+                    localStorage.setItem('SR_upgrades', JSON.stringify(this.upgrades));
+                    this.applyUpgrades();
+                    this.updateShopUI();
+                }
+            }
+
+            applyUpgrades() {
+                this.player.maxHealth = 100 + (this.upgrades.health - 1) * 25;
+                this.player.bulletDamage = 1 + (this.upgrades.damage - 1) * 0.5;
+                this.player.magnetRange = 100 + (this.upgrades.magnet - 1) * 50;
+                this.player.jumpPower = -7 - (this.upgrades.thruster - 1) * 0.5;
+                this.player.fireRate = 200 - (this.upgrades.fireRate - 1) * 20;
+                this.player.health = this.player.maxHealth;
+            }
+
+            updateHangarUI() {
+                const container = document.querySelector('#hangarMenu .hangar-grid');
+                container.innerHTML = '';
+                const bonusInfo = { shield: "START SHIELD", missile: "START MISSILES", emp: "START EMP" };
+                for(const key in bonusInfo) {
+                    const button = document.createElement('button');
+                    button.className = 'menu-button';
+                    if (this.selectedBonus === key) button.classList.add('selected');
+                    button.innerText = bonusInfo[key];
+                    button.onclick = () => { this.selectedBonus = key; localStorage.setItem('SR_selectedBonus', key); this.updateHangarUI(); };
+                    container.appendChild(button);
+                }
+            }
+
+            checkDailyReward() {
+                const today = new Date().toDateString();
+                const lastLogin = localStorage.getItem('SR_lastLogin');
+                if (today !== lastLogin) {
+                    document.getElementById('mainMenu').classList.add('hidden');
+                    document.getElementById('dailyRewardModal').classList.remove('hidden');
+                }
+            }
+
+            claimDailyReward() {
+                localStorage.setItem('SR_lastLogin', new Date().toDateString());
+                this.totalCredits += 250;
+                localStorage.setItem('SR_totalCredits', this.totalCredits);
+                document.getElementById('dailyRewardModal').classList.add('hidden');
+                document.getElementById('mainMenu').classList.remove('hidden');
+                this.updateShopUI();
+            }
+        }
+
+        const game = new SpaceRunner();
+    </script>
+</body>
+</html>
